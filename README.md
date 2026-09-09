@@ -39,7 +39,7 @@ Or double-click **`run.bat`** (keeps a console open for testing).
 
 ### Run at startup (no console)
 
-Double-click **`run-startup.bat`**, or drop a shortcut into your Windows Startup folder. Uses `pythonw.exe` so Pik runs quietly in the tray.
+Double-click **`run-startup.bat`**, or drop a shortcut to it into your Windows Startup folder. The script re-launches itself hidden, so no console stays open. Uses `pythonw.exe` so Pik runs quietly in the tray.
 
 ## Usage
 

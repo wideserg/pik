@@ -15,6 +15,7 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 PRICES_PATH = ROOT_DIR / "prices.json"
 STATE_PATH = ROOT_DIR / "state.json"
 DOCS_URL = "https://cursor.com/docs/models-and-pricing.md"
+CURSOR_MODELS_PAGE = "https://cursor.com/docs/models-and-pricing"
 
 DEFAULT_ALIASES: dict[str, list[str]] = {
     "Grok 4.6": [
@@ -153,6 +154,17 @@ def _fmt_price(value: float | None) -> str:
     return f"${value:g}"
 
 
+def format_compact_prices(model: dict[str, Any]) -> str:
+    parts: list[str] = []
+    if model.get("input") is not None:
+        parts.append(f"in {_fmt_price(model['input'])}")
+    if model.get("output") is not None:
+        parts.append(f"out {_fmt_price(model['output'])}")
+    if model.get("cacheRead") is not None:
+        parts.append(f"cache {_fmt_price(model['cacheRead'])}")
+    return " / ".join(parts) if parts else "—"
+
+
 @dataclass
 class PriceChange:
     name: str
@@ -174,10 +186,19 @@ class PriceDiff:
     def has_changes(self) -> bool:
         return bool(self.added or self.removed or self.changed)
 
-    def summary_lines(self, max_lines: int = 8) -> tuple[list[str], int]:
+    def summary_lines(
+        self,
+        max_lines: int = 8,
+        models_by_name: dict[str, dict[str, Any]] | None = None,
+    ) -> tuple[list[str], int]:
         lines: list[str] = []
+        lookup = models_by_name or {}
         for name in self.added:
-            lines.append(f"+ {name}")
+            model = lookup.get(name)
+            if model:
+                lines.append(f"+ {name} — {format_compact_prices(model)}")
+            else:
+                lines.append(f"+ {name}")
         for name in self.removed:
             lines.append(f"− {name}")
         for change in self.changed:

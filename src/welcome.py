@@ -5,8 +5,9 @@ from __future__ import annotations
 import tkinter as tk
 from typing import Callable
 
+from link import link_label
 from overlay import _work_area_at
-from prices import RefreshResult
+from prices import CURSOR_MODELS_PAGE, RefreshResult
 from theme import get_palette, set_theme
 
 WELCOME_WIDTH = 420
@@ -15,6 +16,7 @@ FONT_BODY = ("Segoe UI", 10)
 FONT_BTN = ("Segoe UI", 9)
 FONT_CHIP = ("Segoe UI Semibold", 9)
 FONT_PANEL_LABEL = ("Segoe UI", 8)
+FONT_LINK = ("Segoe UI", 8, "underline")
 
 
 class WelcomeWindow:
@@ -79,6 +81,7 @@ class WelcomeWindow:
         self._build_shortcut_row(outer, p)
 
         self._build_prices_panel(outer, p)
+        self._build_models_link(outer, p)
 
         tk.Label(
             outer,
@@ -222,6 +225,16 @@ class WelcomeWindow:
                 wraplength=WELCOME_WIDTH - 70,
             ).pack(anchor="w", pady=(0, 2))
 
+    def _build_models_link(self, parent: tk.Frame, p: dict[str, str]) -> None:
+        link_label(
+            parent,
+            "All models on Cursor →",
+            CURSOR_MODELS_PAGE,
+            bg=p["bg"],
+            fg=p["accent"],
+            font=FONT_LINK,
+        ).pack(anchor="w", pady=(0, 4))
+
     def _body_lines(self) -> list[str]:
         r = self._refresh
         lines: list[str] = []
@@ -238,7 +251,8 @@ class WelcomeWindow:
             lines.append("I refreshed Cursor's price list.")
             diff = r.diff
             if diff and diff.has_changes():
-                summary, extra = diff.summary_lines(max_lines=8)
+                models_by_name = {m["name"]: m for m in self._refresh.models}
+                summary, extra = diff.summary_lines(max_lines=8, models_by_name=models_by_name)
                 lines.extend(summary)
                 if extra:
                     lines.append(f"+{extra} more")

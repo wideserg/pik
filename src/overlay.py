@@ -5,6 +5,8 @@ import tkinter as tk
 from ctypes import wintypes
 from typing import Any
 
+from link import link_label
+from prices import CURSOR_MODELS_PAGE
 from theme import get_palette
 
 GWL_EXSTYLE = -20
@@ -18,6 +20,7 @@ MONITOR_DEFAULTTONEAREST = 2
 FONT_TITLE = ("Segoe UI", 10, "bold")
 FONT_BODY = ("Segoe UI", 9)
 FONT_HINT = ("Segoe UI", 7)
+FONT_LINK = ("Segoe UI", 7, "underline")
 MAX_WIDTH = 300
 CARD_PAD = 10
 HIDE_MS = 4000
@@ -210,6 +213,17 @@ class PriceCard:
             )
             lbl.pack(anchor="w", pady=(4, 0))
             self._labels.append(lbl)
+
+        link = link_label(
+            self._body,
+            "All models →",
+            CURSOR_MODELS_PAGE,
+            bg=bg,
+            fg=accent,
+            font=FONT_LINK,
+        )
+        link.pack(anchor="w", pady=(4, 0))
+        self._labels.append(link)
 
         self._progress = tk.Canvas(
             self._body,
