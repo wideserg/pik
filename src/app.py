@@ -2,6 +2,7 @@
 
 import queue
 import sys
+import threading
 from pathlib import Path
 
 SRC_DIR = Path(__file__).resolve().parent
@@ -11,7 +12,7 @@ sys.path.insert(0, str(SRC_DIR))
 from hotkey import hklog, start_hotkey_listener, unhook  # noqa: E402
 from match import format_card_fields, match_model  # noqa: E402
 from overlay import CardManager  # noqa: E402
-from prices import ensure_daily_refresh, load_state, save_state  # noqa: E402
+from prices import RefreshResult, ensure_daily_refresh, load_state, save_state  # noqa: E402
 from read_ui import read_text_at_cursor  # noqa: E402
 from debug import DUMP_DIR, is_enabled, set_enabled  # noqa: E402
 from theme import set_theme  # noqa: E402
@@ -34,6 +35,7 @@ def main():
     manager = CardManager()
     welcome: WelcomeWindow | None = None
     tray: TrayIcon | None = None
+    models = refresh.models
 
     def on_theme_change(name: str) -> None:
         nonlocal theme_name
@@ -49,6 +51,41 @@ def main():
             welcome = WelcomeWindow(manager.root, refresh, theme_name, on_theme_change)
         welcome.show()
 
+    def apply_refresh(result: RefreshResult) -> None:
+        nonlocal refresh, models, welcome
+        try:
+            refresh = result
+            models = result.models
+            if welcome is not None and welcome.exists:
+                welcome.destroy()
+                welcome = None
+            show_welcome()
+        finally:
+            if tray is not None:
+                tray.set_refreshing(False)
+
+    def on_refresh() -> None:
+        def work() -> None:
+            try:
+                result = ensure_daily_refresh(state, force=True)
+            except Exception as exc:
+                result = RefreshResult(
+                    models=list(models),
+                    fetch_failed=True,
+                    error=str(exc),
+                )
+
+            def apply() -> None:
+                apply_refresh(result)
+
+            try:
+                manager.root.after(0, apply)
+            except Exception:
+                if tray is not None:
+                    tray.set_refreshing(False)
+
+        threading.Thread(target=work, daemon=True).start()
+
     show_welcome()
 
     def quit_app() -> None:
@@ -57,10 +94,13 @@ def main():
             tray.stop()
         manager.root.destroy()
 
-    tray = TrayIcon(manager.root, on_open=show_welcome, on_quit=quit_app)
+    tray = TrayIcon(
+        manager.root,
+        on_open=show_welcome,
+        on_quit=quit_app,
+        on_refresh=on_refresh,
+    )
     tray.start()
-
-    models = refresh.models
     events: queue.Queue = queue.Queue()
 
     def handle_hotkey():

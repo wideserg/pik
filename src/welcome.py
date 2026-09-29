@@ -9,6 +9,7 @@ from link import link_label
 from overlay import _work_area_at
 from prices import CURSOR_MODELS_PAGE, RefreshResult
 from theme import get_palette, set_theme
+from timeline import TimelineWindow
 
 WELCOME_WIDTH = 420
 FONT_TITLE = ("Segoe UI", 14, "bold")
@@ -33,6 +34,7 @@ class WelcomeWindow:
         self._on_theme_change = on_theme_change
         self._win: tk.Toplevel | None = None
         self._theme_var = tk.StringVar(value=theme_name)
+        self._timeline: TimelineWindow | None = None
 
     @property
     def exists(self) -> bool:
@@ -233,7 +235,24 @@ class WelcomeWindow:
             bg=p["bg"],
             fg=p["accent"],
             font=FONT_LINK,
-        ).pack(anchor="w", pady=(0, 4))
+        ).pack(anchor="w", pady=(0, 2))
+
+        timeline_lbl = tk.Label(
+            parent,
+            text="Change timeline →",
+            bg=p["bg"],
+            fg=p["accent"],
+            font=FONT_LINK,
+            cursor="hand2",
+        )
+        timeline_lbl.pack(anchor="w", pady=(0, 4))
+        timeline_lbl.bind("<Button-1>", lambda _e: self._open_timeline())
+
+    def _open_timeline(self) -> None:
+        if self._timeline is not None and self._timeline.exists:
+            self._timeline.destroy()
+        self._timeline = TimelineWindow(self._root, self._theme_name)
+        self._timeline.show()
 
     def _body_lines(self) -> list[str]:
         r = self._refresh
@@ -286,6 +305,17 @@ class WelcomeWindow:
                 pass
             self._win = None
         self._build()
+
+    def destroy(self) -> None:
+        if self._timeline is not None:
+            self._timeline.destroy()
+            self._timeline = None
+        if self._win is not None:
+            try:
+                self._win.destroy()
+            except tk.TclError:
+                pass
+            self._win = None
 
     def _close(self) -> None:
         if self._win is not None:

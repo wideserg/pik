@@ -29,10 +29,13 @@ class TrayIcon:
         tk_root,
         on_open: Callable[[], None],
         on_quit: Callable[[], None],
+        on_refresh: Callable[[], None],
     ):
         self._tk_root = tk_root
         self._on_open = on_open
         self._on_quit = on_quit
+        self._on_refresh = on_refresh
+        self._refreshing = False
         self._icon: pystray.Icon | None = None
         self._thread: threading.Thread | None = None
 
@@ -51,10 +54,26 @@ class TrayIcon:
     def _menu_debug(self, _icon: pystray.Icon, _item: pystray.MenuItem) -> None:
         set_enabled(not is_enabled())
 
+    def _menu_refresh(self, _icon: pystray.Icon, _item: pystray.MenuItem) -> None:
+        if self._refreshing:
+            return
+        self.set_refreshing(True)
+        self._marshal(self._on_refresh)
+
+    def set_refreshing(self, value: bool) -> None:
+        self._refreshing = value
+        if self._icon is not None:
+            self._icon.update_menu()
+
     def start(self) -> None:
         image = _load_icon_image()
         menu = pystray.Menu(
             pystray.MenuItem("Open", self._menu_open, default=True),
+            pystray.MenuItem(
+                "Refresh prices",
+                self._menu_refresh,
+                enabled=lambda _item: not self._refreshing,
+            ),
             pystray.MenuItem(
                 "Debug captures",
                 self._menu_debug,

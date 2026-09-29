@@ -7,15 +7,17 @@ import re
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 PRICES_PATH = ROOT_DIR / "prices.json"
 STATE_PATH = ROOT_DIR / "state.json"
+HISTORY_PATH = ROOT_DIR / "history.json"
 DOCS_URL = "https://cursor.com/docs/models-and-pricing.md"
 CURSOR_MODELS_PAGE = "https://cursor.com/docs/models-and-pricing"
+HISTORY_MAX_EVENTS = 100
 
 DEFAULT_ALIASES: dict[str, list[str]] = {
     "Grok 4.6": [
@@ -242,6 +244,53 @@ def save_state(state: dict[str, Any]) -> None:
     STATE_PATH.write_text(json.dumps(state, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
+def load_history() -> list[dict[str, Any]]:
+    if not HISTORY_PATH.exists():
+        return []
+    try:
+        data = json.loads(HISTORY_PATH.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return []
+    events = data.get("events")
+    return events if isinstance(events, list) else []
+
+
+def _price_snapshot(model: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "input": model.get("input"),
+        "output": model.get("output"),
+        "cacheRead": model.get("cacheRead"),
+    }
+
+
+def append_history_event(diff: PriceDiff, models: list[dict[str, Any]]) -> None:
+    if not diff.has_changes():
+        return
+    by_name = {m["name"]: m for m in models}
+    event = {
+        "at": datetime.now().isoformat(timespec="seconds"),
+        "added": list(diff.added),
+        "removed": list(diff.removed),
+        "changed": [
+            {"name": c.name, "field": c.field, "old": c.old, "new": c.new}
+            for c in diff.changed
+        ],
+        "prices": {
+            name: _price_snapshot(by_name[name])
+            for name in diff.added
+            if name in by_name
+        },
+    }
+    events = load_history()
+    events.append(event)
+    if len(events) > HISTORY_MAX_EVENTS:
+        events = events[-HISTORY_MAX_EVENTS:]
+    HISTORY_PATH.write_text(
+        json.dumps({"events": events}, indent=2, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+
+
 @dataclass
 class RefreshResult:
     models: list[dict[str, Any]]
@@ -252,7 +301,7 @@ class RefreshResult:
     diff: PriceDiff | None = None
 
 
-def ensure_daily_refresh(state: dict[str, Any]) -> RefreshResult:
+def ensure_daily_refresh(state: dict[str, Any], *, force: bool = False) -> RefreshResult:
     today = date.today().isoformat()
     old_models: list[dict[str, Any]] = []
 
@@ -262,13 +311,14 @@ def ensure_daily_refresh(state: dict[str, Any]) -> RefreshResult:
     except (OSError, json.JSONDecodeError, KeyError):
         pass
 
-    if state.get("lastFetch") == today and old_models:
+    if not force and state.get("lastFetch") == today and old_models:
         return RefreshResult(models=old_models, skipped=True)
 
     try:
         new_payload = fetch_and_save_prices()
         new_models = new_payload["models"]
         diff = diff_prices(old_models, new_models)
+        append_history_event(diff, new_models)
         state["lastFetch"] = today
         save_state(state)
         return RefreshResult(
