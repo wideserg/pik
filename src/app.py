@@ -18,6 +18,7 @@ from debug import DUMP_DIR, is_enabled, set_enabled  # noqa: E402
 from theme import set_theme  # noqa: E402
 from tray import TrayIcon  # noqa: E402
 from welcome import WelcomeWindow  # noqa: E402
+from scheduler import PriceRefreshScheduler  # noqa: E402
 
 def main():
     argv = sys.argv[1:]
@@ -84,11 +85,18 @@ def main():
                 if tray is not None:
                     tray.set_refreshing(False)
 
+        if tray is not None:
+            tray.set_refreshing(True)
         threading.Thread(target=work, daemon=True).start()
+
+    # Initialize scheduler with on_refresh callback
+    scheduler = PriceRefreshScheduler(on_refresh=on_refresh)
+    scheduler.start()
 
     show_welcome()
 
     def quit_app() -> None:
+        scheduler.stop()
         unhook()
         if tray is not None:
             tray.stop()

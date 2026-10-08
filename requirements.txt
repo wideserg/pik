@@ -3,3 +3,4 @@ winocr==0.0.15
 mss==9.0.2
 Pillow==11.1.0
 pystray==0.19.5
+APScheduler==3.10.4
