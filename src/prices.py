@@ -1,4 +1,4 @@
-"""Load, save, fetch, and diff Cursor model prices."""
+"""Load, save, fetch, and diff Grok Build / Cursor model prices."""
 
 from __future__ import annotations
 
@@ -11,15 +11,27 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
+from version import __version__
+
 ROOT_DIR = Path(__file__).resolve().parent.parent
 PRICES_PATH = ROOT_DIR / "prices.json"
 STATE_PATH = ROOT_DIR / "state.json"
 HISTORY_PATH = ROOT_DIR / "history.json"
-DOCS_URL = "https://cursor.com/docs/models-and-pricing.md"
-CURSOR_MODELS_PAGE = "https://cursor.com/docs/models-and-pricing"
+DOCS_URL = "https://docs.grok.com/build/agents-window/models-and-pricing.md"
+CURSOR_MODELS_PAGE = "https://docs.grok.com/build/agents-window/models-and-pricing"
 HISTORY_MAX_EVENTS = 100
 
+# First-party included-pool providers (was "Cursor", now SpaceXSI / Grok Build).
+INCLUDED_PROVIDERS = frozenset({"SpaceXSI", "Cursor", "Grok Build"})
+
 DEFAULT_ALIASES: dict[str, list[str]] = {
+    "Grok 4.7": [
+        "Cursor Grok 4.7",
+        "Grok 4.7 High",
+        "Grok 4.7 Medium",
+        "Grok 4.7 Extra High",
+    ],
+    "Grok 4.7 (Fast)": ["Grok 4.7 Fast", "Cursor Grok 4.7 Fast"],
     "Grok 4.6": [
         "Cursor Grok 4.6",
         "Grok 4.6 High",
@@ -31,37 +43,97 @@ DEFAULT_ALIASES: dict[str, list[str]] = {
     "Grok 4.5 (Fast)": ["Grok 4.5 Fast", "Cursor Grok 4.5 Fast"],
     "Composer 2.5": ["Composer 2.5 High", "Composer 2.5 Medium"],
     "Composer 2.5 (Fast)": ["Composer 2.5 Fast"],
-    "GPT-5.4": ["GPT-5.4 Medium", "GPT-5.4 High", "GPT 5.4"],
-    "GPT-5.6 Sol": ["GPT-5.6 Sol Medium", "GPT-5.6 Sol High"],
-    "GPT-5.6 Terra": ["GPT-5.6 Terra Medium", "GPT-5.6 Terra High"],
-    "GPT-5.6 Luna": ["GPT-5.6 Luna Medium", "GPT-5.6 Luna High"],
-    "Gemini 3.7 Flash": ["Gemini 3.7 Flash High", "Gemini 3.7 Flash Medium"],
+    "GPT-6 Sol": ["GPT-6 Sol Medium", "GPT-6 Sol High", "GPT 6 Sol"],
+    "GPT-6.1 Sol": ["GPT-6.1 Sol Medium", "GPT-6.1 Sol High"],
+    "GPT-6.1 Terra": ["GPT-6.1 Terra Medium", "GPT-6.1 Terra High"],
+    "GPT-6 Luna": ["GPT-6 Luna Medium", "GPT-6 Luna High"],
+    "GPT-6 Astra": ["GPT-6 Astra Medium", "GPT-6 Astra High"],
+    "GPT-6.2 Sol": ["GPT-6.2 Sol Medium", "GPT-6.2 Sol High"],
+    "GPT-6.2 Astra": ["GPT-6.2 Astra Medium", "GPT-6.2 Astra High"],
+    "Gemini 3.8 Flash": ["Gemini 3.8 Flash High", "Gemini 3.8 Flash Medium"],
     "Gemini 3.1 Pro": ["Gemini 3.1 Pro High", "Gemini 3.1 Pro Medium"],
+    "Gemini 4 Argon": ["Gemini 4 Argon High", "Gemini 4 Argon Medium"],
+    "Gemini 4 Carbon": ["Gemini 4 Carbon High", "Gemini 4 Carbon Medium"],
+    "Gemini 4 Hydrogen": ["Gemini 4 Hydrogen High", "Gemini 4 Hydrogen Medium"],
+    "Gemini 4 Neon": ["Gemini 4 Neon High", "Gemini 4 Neon Medium"],
+    "Claude Sonnet 5.5": ["Claude Sonnet 5.5 High", "Claude Sonnet 5.5 Medium"],
+    "Claude Opus 5.5": ["Claude Opus 5.5 High", "Claude Opus 5.5 Medium"],
+    "Claude Haiku 5.5": ["Claude Haiku 5.5 High", "Claude Haiku 5.5 Medium"],
+    "Claude Fable 5.2": ["Claude Fable 5.2 High", "Claude Fable 5.2 Medium"],
     "GLM 5.2": ["GLM 5.2 High", "GLM 5.2 Medium"],
+    "GLM 5.3": ["GLM 5.3 High", "GLM 5.3 Medium"],
 }
 
 PRICE_FIELDS = ("input", "output", "cacheRead")
 
+# docs.grok.com: "* Name (Provider): input $X/M, cache write -, cache read $Y/M, output $Z/M"
+BULLET_PRICE_RE = re.compile(
+    r"^\*\s+(.+?)\s+\(([^)]+)\):\s*"
+    r"input\s+([^,]+),\s*"
+    r"cache write\s+([^,]+),\s*"
+    r"cache read\s+([^,]+),\s*"
+    r"output\s+(\S+)",
+    re.IGNORECASE,
+)
+
 
 def money(s: str) -> float | None:
-    s = s.strip()
+    s = s.strip().rstrip(",").strip()
     if s in ("-", "", "—"):
         return None
-    return float(s.replace("$", "").replace(",", ""))
+    s = s.replace("$", "").replace(",", "").replace("/M", "").replace("/m", "").strip()
+    return float(s)
 
 
 def strip_link(name: str) -> str:
     return re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", name).strip()
 
 
+def _pool_for(provider: str) -> str:
+    return "included" if provider in INCLUDED_PROVIDERS else "other"
+
+
+def _model_entry(
+    name: str,
+    provider: str,
+    inp: str,
+    cw: str,
+    cr: str,
+    out: str,
+) -> dict[str, Any]:
+    return {
+        "name": name,
+        "provider": provider,
+        "input": money(inp),
+        "cacheWrite": money(cw),
+        "cacheRead": money(cr),
+        "output": money(out),
+        "pool": _pool_for(provider),
+        "aliases": [],
+    }
+
+
 def parse_models(markdown: str) -> list[dict[str, Any]]:
+    """Parse model rows from Grok Build docs (bullet lists) or legacy markdown tables."""
     models: list[dict[str, Any]] = []
     seen: set[str] = set()
 
     for line in markdown.splitlines():
-        if not line.startswith("|"):
+        stripped = line.strip()
+        m = BULLET_PRICE_RE.match(stripped)
+        if m:
+            name, provider, inp, cw, cr, out = m.groups()
+            name = strip_link(name.strip())
+            key = name.lower()
+            if key in seen:
+                continue
+            seen.add(key)
+            models.append(_model_entry(name, provider.strip(), inp, cw, cr, out))
             continue
-        cols = [c.strip() for c in line.strip("|").split("|")]
+
+        if not stripped.startswith("|"):
+            continue
+        cols = [c.strip() for c in stripped.strip("|").split("|")]
         if len(cols) < 6:
             continue
         name, provider, inp, cw, cr, out = cols[:6]
@@ -76,18 +148,8 @@ def parse_models(markdown: str) -> list[dict[str, Any]]:
         if key in seen:
             continue
         seen.add(key)
-        models.append(
-            {
-                "name": name,
-                "provider": provider,
-                "input": money(inp),
-                "cacheWrite": money(cw),
-                "cacheRead": money(cr),
-                "output": money(out),
-                "pool": "cursor" if provider == "Cursor" else "other",
-                "aliases": [],
-            }
-        )
+        models.append(_model_entry(name, provider, inp, cw, cr, out))
+
     return models
 
 
@@ -122,7 +184,7 @@ def apply_aliases(models: list[dict[str, Any]], existing: dict[str, list[str]]) 
 def fetch_markdown() -> str:
     req = urllib.request.Request(
         DOCS_URL,
-        headers={"User-Agent": "pik-price-refresh/1.0"},
+        headers={"User-Agent": f"pik-price-refresh/{__version__}"},
     )
     with urllib.request.urlopen(req, timeout=60) as resp:
         return resp.read().decode("utf-8")
@@ -130,7 +192,7 @@ def fetch_markdown() -> str:
 
 def build_prices_payload(models: list[dict[str, Any]]) -> dict[str, Any]:
     return {
-        "source": "https://cursor.com/docs/models-and-pricing",
+        "source": "https://docs.grok.com/build/agents-window/models-and-pricing",
         "fetched": date.today().isoformat(),
         "unit": "USD per 1M tokens",
         "tokenRateOtherPool": 0.25,
@@ -141,6 +203,8 @@ def build_prices_payload(models: list[dict[str, Any]]) -> dict[str, Any]:
 def fetch_and_save_prices() -> dict[str, Any]:
     markdown = fetch_markdown()
     models = parse_models(markdown)
+    if not models:
+        raise ValueError(f"no models parsed from {DOCS_URL}")
     existing = load_existing_aliases()
     apply_aliases(models, existing)
     payload = build_prices_payload(models)

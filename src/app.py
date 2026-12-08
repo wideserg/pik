@@ -19,6 +19,7 @@ from theme import set_theme  # noqa: E402
 from tray import TrayIcon  # noqa: E402
 from welcome import WelcomeWindow  # noqa: E402
 from scheduler import PriceRefreshScheduler  # noqa: E402
+from version import __version__  # noqa: E402
 
 def main():
     argv = sys.argv[1:]
@@ -26,7 +27,7 @@ def main():
         set_enabled(True)
     elif is_enabled():
         set_enabled(True)
-    hklog(f"Pik start debug={is_enabled()} dumps={DUMP_DIR}")
+    hklog(f"Pik {__version__} start debug={is_enabled()} dumps={DUMP_DIR}")
     state = load_state()
     theme_name = state.get("theme", "dark")
     set_theme(theme_name)

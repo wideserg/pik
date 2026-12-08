@@ -24,7 +24,7 @@ Global Windows hotkey reads UI text under the mouse, matches it to Cursor model 
 
 ## Data
 
-`prices.json` is already generated from https://cursor.com/docs/models-and-pricing (2026-08-27, 47 models). Do not invent prices. Do not hardcode a second table.
+`prices.json` is generated from https://docs.grok.com/build/agents-window/models-and-pricing. Do not invent prices. Do not hardcode a second table.
 
 Show: name, provider, pool, **in / out** per 1M tokens, cache read if present.
 
@@ -45,10 +45,10 @@ cursor-model-price/
   src/ocr.py           # screenshot strip + Windows.Media.Ocr
   src/match.py         # fuzzy match haystack → model
   src/overlay.py       # tkinter tooltip
-  scripts/refresh_prices.py  # fetch https://cursor.com/docs/models-and-pricing.md and rewrite prices.json
+  scripts/refresh_prices.py  # fetch docs.grok.com models-and-pricing.md and rewrite prices.json
 ```
 
-Keep `scripts/refresh_prices.py` parsing markdown tables the same way as the existing JSON shape.
+Keep `scripts/refresh_prices.py` parsing docs bullet lists (and legacy markdown tables) into the existing JSON shape.
 
 ## Match rules
 

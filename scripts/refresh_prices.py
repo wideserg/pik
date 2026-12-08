@@ -1,4 +1,4 @@
-"""Fetch Cursor model pricing docs and regenerate prices.json."""
+"""Fetch Grok Build model pricing docs and regenerate prices.json."""
 
 import sys
 from pathlib import Path

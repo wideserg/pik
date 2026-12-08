@@ -10,6 +10,7 @@ import pystray
 from PIL import Image
 
 from debug import is_enabled, set_enabled
+from version import __version__
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 ICON_ICO = ROOT_DIR / "assets" / "pik.ico"
@@ -81,7 +82,9 @@ class TrayIcon:
             ),
             pystray.MenuItem("Quit", self._menu_quit),
         )
-        self._icon = pystray.Icon("Pik", image, "Pik", menu, on_activate=self._default_action)
+        self._icon = pystray.Icon(
+            "Pik", image, f"Pik {__version__}", menu, on_activate=self._default_action
+        )
         self._thread = threading.Thread(target=self._icon.run, daemon=True)
         self._thread.start()
 

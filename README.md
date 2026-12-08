@@ -15,7 +15,7 @@ I switch models constantly and want to know which one is actually cheaper for th
 ## What it does
 
 - Lives in the system tray; compact welcome window on launch.
-- **Refreshes model prices automatically at 08:00 every day** from [Cursor's pricing docs](https://cursor.com/docs/models-and-pricing). On startup, shows what changed — price moves and new models. Can also refresh manually via the tray menu.
+- **Refreshes model prices automatically at 08:00 every day** from [Grok Build pricing docs](https://docs.grok.com/build/agents-window/models-and-pricing). On startup, shows what changed — price moves and new models. Can also refresh manually via the tray menu.
 - **Alt+P** captures the model name under your cursor and spawns a floating price card.
 - Pin up to 8 cards, drag them around, compare models side by side.
 - Dark / light theme, persisted locally.
@@ -53,7 +53,7 @@ Double-click **`run-startup.bat`**, or drop a shortcut to it into your Windows S
 
 ## Price data
 
-Prices are fetched from https://cursor.com/docs/models-and-pricing and stored in `prices.json`. Pik automatically refreshes them **every day at 08:00 UTC+3**. On each refresh, it compares with the previous version and logs any changes (new models, price moves, etc.) to `history.json`.
+Prices are fetched from https://docs.grok.com/build/agents-window/models-and-pricing and stored in `prices.json`. Pik automatically refreshes them **every day at 08:00 UTC+3**. On each refresh, it compares with the previous version and logs any changes (new models, price moves, etc.) to `history.json`.
 
 **Manual refresh:**
 - Right-click the tray icon and click "Refresh prices", or
@@ -71,7 +71,7 @@ Prices are fetched from https://cursor.com/docs/models-and-pricing and stored in
 
 ## Architecture
 
-`app.py` registers the global hotkey and wires tray, welcome, and card manager. `read_ui.py` tries UIA, then `ocr.py` (winocr). `match.py` fuzzy-matches captured text against `prices.json`. `overlay.py` renders Tkinter price cards. `prices.py` handles fetch/parse from Cursor docs. **`scheduler.py` runs APScheduler in the background and triggers automatic refreshes at 08:00.**
+`app.py` registers the global hotkey and wires tray, welcome, and card manager. `read_ui.py` tries UIA, then `ocr.py` (winocr). `match.py` fuzzy-matches captured text against `prices.json`. `overlay.py` renders Tkinter price cards. `prices.py` handles fetch/parse from Grok Build docs. **`scheduler.py` runs APScheduler in the background and triggers automatic refreshes at 08:00.**
 
 ## Contributing
 
